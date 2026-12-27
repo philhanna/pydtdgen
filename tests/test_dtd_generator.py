@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from dtdgen import SchemaModelBuilder, DTDGenerator
+from dtdgen.constants import MIN_ID_VALUES
 from tests import testdata
 
 
@@ -39,3 +40,21 @@ def test_invalid_data():
     errmsg = str(ve.value)
 
     assert "mismatched tag" in errmsg
+
+
+@pytest.mark.parametrize("prefix, expected_type", [
+    ("编号", "ID"),
+    ("\u0301", "NMTOKEN"),
+    ("a\u00a0", "CDATA"),
+])
+def test_unicode_attribute_types(tmp_path, capsys, prefix, expected_type):
+    """Distinct values qualify as IDs only if they are all XML names."""
+    xml_file = tmp_path / "items.xml"
+    items = "".join(f'<item value="{prefix}{i}"/>' for i in range(MIN_ID_VALUES))
+    xml_file.write_text(f"<items>{items}</items>", encoding="utf-8")
+
+    model = SchemaModelBuilder()
+    model.run(xml_file)
+    DTDGenerator(model).run()
+
+    assert f"<!ATTLIST item value {expected_type} #REQUIRED >" in capsys.readouterr().out

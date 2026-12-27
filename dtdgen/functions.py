@@ -1,5 +1,5 @@
 """Internal functions"""
-import string
+import re
 from importlib.metadata import PackageNotFoundError, version
 
 
@@ -43,36 +43,26 @@ def escape(s: str) -> str:
     return outstr
 
 
+# XML 1.1 productions [4] and [4a]: https://www.w3.org/TR/xml11/#NT-NameStartChar
+_NAME_START_CHAR = (
+    r":A-Z_a-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF"
+    r"\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F"
+    r"\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD"
+    r"\U00010000-\U000EFFFF"
+)
+_NAME_CHAR = _NAME_START_CHAR + r"\-.0-9\u00B7\u0300-\u036F\u203F-\u2040"
+_NAME = re.compile(f"[{_NAME_START_CHAR}][{_NAME_CHAR}]*")
+_NMTOKEN = re.compile(f"[{_NAME_CHAR}]+")
+
+
 def is_valid_nmtoken(s: str) -> bool:
-    """Test whether a string is an XML NMTOKEN.
-    TODO: This is currently an incomplete test, it treats all non-ASCII characters
-    as being valid in NMTOKENs."""
-    if not len(s):
-        return False
-    for c in s:
-        if not any([
-            c in string.ascii_uppercase,
-            c in string.ascii_lowercase,
-            c in string.digits,
-            c in '._-:',
-            ord(c) > 128,
-        ]):
-            return False
-    return True
+    """Test whether a string is an XML NMTOKEN."""
+    return _NMTOKEN.fullmatch(s) is not None
 
 
 def is_valid_name(s: str) -> bool:
-    """Test whether a string is an XML name.
-        TODO: This is currently an incomplete test, it treats all non-ASCII characters
-        as being valid in names."""
-    if not is_valid_nmtoken(s):
-        return False
-    c = s[0]
-    return not any([
-        c in string.digits,
-        c == '.',
-        c == '-',
-    ])
+    """Test whether a string is an XML name."""
+    return _NAME.fullmatch(s) is not None
 
 
 def get_version():
