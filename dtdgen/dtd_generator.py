@@ -15,6 +15,7 @@ class DTDGenerator:
         """Generates the DTD"""
 
         model = self.model
+        id_values: set[str] = set()
 
         # Process the element types encountered, in turn
         for element_name, ed in model.element_map.items():
@@ -69,16 +70,13 @@ class DTDGenerator:
                 # treat it as required
                 required: bool = (ad.occurrences == ed.occurrences)
 
-                # If every value of the attribute is distinct,
-                # and there are at least MIN_ID_VALUES, treat it as an ID.
-                # TODO: this may give the wrong answer.
-                # We should check whether the value sets of two
-                # candidate-ID attributes overlap, in which case
-                # they can't both be ID's !!
+                # IDs must be unique across the entire document. Keep the
+                # first qualifying attribute when two candidates overlap.
                 isid: bool = ad.all_names \
                              and not done_id \
                              and ad.unique \
-                             and ad.occurrences >= MIN_ID_VALUES
+                             and ad.occurrences >= MIN_ID_VALUES \
+                             and id_values.isdisjoint(ad.values)
 
                 # If there is only one attribute value, and at least
                 # MIN_FIXED occurrences of it, treat it as FIXED
@@ -98,6 +96,7 @@ class DTDGenerator:
 
                 if isid:
                     print("ID", end='')
+                    id_values.update(ad.values)
                     done_id = True
                 elif isfixed:
                     val: str = list(ad.values)[0]

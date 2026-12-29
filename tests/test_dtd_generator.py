@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from dtdgen import SchemaModelBuilder, DTDGenerator
+from dtdgen.constants import MIN_ID_VALUES
 from tests import testdata
 
 
@@ -39,3 +40,36 @@ def test_invalid_data():
     errmsg = str(ve.value)
 
     assert "mismatched tag" in errmsg
+
+
+@pytest.mark.parametrize("overlap", [True, False])
+def test_id_values_across_element_types(tmp_path, capsys, overlap):
+    """One shared value rules out an ID, but another attribute may qualify."""
+    first = [f"a{i}" for i in range(MIN_ID_VALUES)]
+    second = [f"b{i}" for i in range(MIN_ID_VALUES)]
+    if overlap:
+        second[-1] = first[0]
+
+    xml = tmp_path / "items.xml"
+    xml.write_text(
+        "<root>"
+        + "".join(f'<item id="{value}"/>' for value in first)
+        + "".join(f'<part id="{value}" key="k{i}"/>' for i, value in enumerate(second))
+        + "</root>"
+    )
+    model = SchemaModelBuilder()
+    model.run(xml)
+    generator = DTDGenerator(model)
+    generator.run()
+    output = capsys.readouterr().out
+
+    assert "<!ATTLIST item id ID #REQUIRED >" in output
+    if overlap:
+        assert "<!ATTLIST part id NMTOKEN #REQUIRED >" in output
+        assert "<!ATTLIST part key ID #REQUIRED >" in output
+    else:
+        assert "<!ATTLIST part id ID #REQUIRED >" in output
+        assert "<!ATTLIST part key NMTOKEN #REQUIRED >" in output
+
+    generator.run()
+    assert capsys.readouterr().out == output
